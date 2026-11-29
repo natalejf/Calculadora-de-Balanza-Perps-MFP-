@@ -1,0 +1,985 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Calculadora de Balanza Perps (MFP)</title>
+  <style>
+    :root {
+      --bg: #080b10;
+      --card: #10151f;
+      --card-alt: #161d2b;
+      --border: #232d40;
+      --text: #e8eef7;
+      --muted: #8a97ad;
+      --green: #16c784;
+      --green-dim: rgba(22, 199, 132, 0.14);
+      --red: #ef4444;
+      --red-dim: rgba(239, 68, 68, 0.14);
+      --amber: #f59e0b;
+      --amber-dim: rgba(245, 158, 11, 0.16);
+      --cyan: #38bdf8;
+    }
+
+    * { box-sizing: border-box; }
+
+    body {
+      margin: 0;
+      background: var(--bg);
+      color: var(--text);
+      font-family: "Segoe UI", system-ui, -apple-system, sans-serif;
+      line-height: 1.45;
+    }
+
+    .wrap {
+      max-width: 1640px;
+      width: 97%;
+      margin: 0 auto;
+      padding: 18px 14px 40px;
+    }
+
+    header {
+      display: flex;
+      flex-wrap: wrap;
+      justify-content: space-between;
+      align-items: center;
+      gap: 14px;
+      margin-bottom: 18px;
+    }
+
+    h1 {
+      margin: 0;
+      font-size: 22px;
+      letter-spacing: -0.2px;
+    }
+
+    .sub {
+      margin: 3px 0 0;
+      font-size: 13px;
+      color: var(--muted);
+    }
+
+    .presets {
+      display: flex;
+      flex-wrap: wrap;
+      gap: 8px;
+    }
+
+    .btn-preset {
+      background: var(--card-alt);
+      color: var(--text);
+      border: 1px solid var(--border);
+      border-radius: 999px;
+      padding: 7px 13px;
+      font-size: 12px;
+      font-weight: 600;
+      cursor: pointer;
+      transition: border-color 0.15s, background 0.15s;
+    }
+
+    .btn-preset:hover, .btn-preset.active {
+      border-color: var(--green);
+      background: var(--green-dim);
+      color: #fff;
+    }
+
+    .card {
+      background: var(--card);
+      border: 1px solid var(--border);
+      border-radius: 14px;
+      padding: 18px;
+      margin-bottom: 16px;
+    }
+
+    .card-title {
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      gap: 12px;
+      flex-wrap: wrap;
+      margin-bottom: 14px;
+    }
+
+    .card-title h2 {
+      margin: 0;
+      font-size: 16px;
+    }
+
+    .pill {
+      padding: 4px 11px;
+      border-radius: 999px;
+      font-size: 12px;
+      font-weight: 700;
+    }
+
+    .pill-ok { background: var(--green-dim); color: var(--green); border: 1px solid rgba(22, 199, 132, 0.4); }
+    .pill-warn { background: var(--amber-dim); color: var(--amber); border: 1px solid rgba(245, 158, 11, 0.4); }
+    .pill-err { background: var(--red-dim); color: var(--red); border: 1px solid rgba(239, 68, 68, 0.4); }
+
+    .inputs-grid {
+      display: grid;
+      grid-template-columns: repeat(auto-fit, minmax(170px, 1fr));
+      gap: 12px;
+    }
+
+    label {
+      display: flex;
+      flex-direction: column;
+      gap: 5px;
+      font-size: 12px;
+      color: var(--muted);
+    }
+
+    input, select {
+      background: var(--bg);
+      color: var(--text);
+      border: 1px solid var(--border);
+      border-radius: 8px;
+      padding: 9px 10px;
+      font-size: 14px;
+      font-weight: 600;
+    }
+
+    input:focus, select:focus {
+      outline: none;
+      border-color: var(--cyan);
+    }
+
+    .sec-chips {
+      display: flex;
+      flex-wrap: wrap;
+      align-items: center;
+      gap: 8px;
+      margin-top: 14px;
+      padding: 12px 14px;
+      border-radius: 10px;
+      background: rgba(22, 199, 132, 0.06);
+      border: 1px solid rgba(22, 199, 132, 0.25);
+    }
+
+    .sec-chips-label {
+      font-size: 12px;
+      font-weight: 700;
+      color: var(--text);
+      margin-right: 4px;
+    }
+
+    .chip-btn {
+      background: var(--card-alt);
+      color: var(--text);
+      border: 1px solid var(--border);
+      border-radius: 8px;
+      padding: 6px 11px;
+      font-size: 12px;
+      font-weight: 700;
+      cursor: pointer;
+    }
+
+    .chip-btn.active {
+      background: var(--green);
+      color: #06120c;
+      border-color: var(--green);
+    }
+
+    .kpi-grid {
+      display: grid;
+      grid-template-columns: repeat(auto-fit, minmax(215px, 1fr));
+      gap: 12px;
+      margin-bottom: 16px;
+    }
+
+    .kpi {
+      background: var(--card);
+      border: 1px solid var(--border);
+      border-radius: 12px;
+      padding: 14px 16px;
+    }
+
+    .kpi.highlight {
+      border-color: rgba(245, 158, 11, 0.55);
+      background: linear-gradient(180deg, rgba(245, 158, 11, 0.09), var(--card));
+    }
+
+    .kpi.highlight-green {
+      border-color: rgba(22, 199, 132, 0.55);
+      background: linear-gradient(180deg, rgba(22, 199, 132, 0.09), var(--card));
+    }
+
+    .kpi-lbl {
+      font-size: 11px;
+      text-transform: uppercase;
+      letter-spacing: 0.5px;
+      color: var(--muted);
+    }
+
+    .kpi-val {
+      font-size: 24px;
+      font-weight: 800;
+      margin: 4px 0 3px;
+    }
+
+    .kpi-sub {
+      font-size: 12px;
+      color: var(--muted);
+    }
+
+    .pos { color: var(--green); }
+    .neg { color: var(--red); }
+    .amb { color: var(--amber); }
+    .cya { color: var(--cyan); }
+
+    /* Route Map */
+    .route-map {
+      display: flex;
+      flex-wrap: wrap;
+      align-items: center;
+      justify-content: space-between;
+      gap: 10px;
+      padding: 14px 10px;
+      background: radial-gradient(circle at top, #151c2a 0%, #0b0f17 100%);
+      border: 1px solid var(--border);
+      border-radius: 12px;
+      margin-bottom: 14px;
+    }
+
+    .route-node {
+      flex: 1 1 130px;
+      text-align: center;
+      padding: 10px 8px;
+      border-radius: 10px;
+      background: rgba(255, 255, 255, 0.02);
+      border: 1px solid var(--border);
+    }
+
+    .route-node.freerisk {
+      border-color: var(--amber);
+      background: rgba(245, 158, 11, 0.08);
+    }
+
+    .node-circle {
+      width: 34px;
+      height: 34px;
+      border-radius: 50%;
+      margin: 0 auto 6px;
+      display: grid;
+      place-items: center;
+      font-weight: 800;
+      font-size: 13px;
+      background: var(--card-alt);
+      border: 2px solid var(--border);
+    }
+
+    .route-node.freerisk .node-circle {
+      border-color: var(--amber);
+      color: var(--amber);
+    }
+
+    .node-name { font-size: 12px; color: var(--muted); }
+    .node-val { font-size: 15px; font-weight: 800; margin-top: 2px; }
+
+    .trick-banner {
+      background: var(--card-alt);
+      border-left: 4px solid var(--amber);
+      border-radius: 8px;
+      padding: 10px 14px;
+      font-size: 13px;
+      color: var(--text);
+    }
+
+    /* Table */
+    .table-wrap {
+      overflow-x: visible;
+      border: 1px solid var(--border);
+      border-radius: 10px;
+    }
+
+    table {
+      width: 100%;
+      border-collapse: collapse;
+      font-size: 12.5px;
+    }
+
+    th, td {
+      padding: 8px 9px;
+      border-bottom: 1px solid #1d2536;
+      text-align: left;
+      vertical-align: top;
+    }
+
+    td.nowrap, th.nowrap {
+      white-space: nowrap;
+    }
+
+    th {
+      background: #131a27;
+      color: var(--muted);
+      font-size: 11px;
+      text-transform: uppercase;
+      letter-spacing: 0.4px;
+    }
+
+    tr.milestone td {
+      background: rgba(245, 158, 11, 0.09);
+      font-weight: 700;
+      color: #f3e8c8;
+      border-top: 1px solid rgba(245, 158, 11, 0.25);
+      border-bottom: 1px solid rgba(245, 158, 11, 0.25);
+    }
+
+    tr.milestone-green td {
+      background: rgba(22, 199, 132, 0.12);
+      font-weight: 800;
+      color: var(--green);
+      border-top: 1px solid rgba(22, 199, 132, 0.35);
+    }
+
+    .mono { font-family: Consolas, "Courier New", monospace; }
+    .small-note { font-size: 11.5px; color: var(--muted); display: block; margin-top: 2px; }
+
+    .footer-notes {
+      font-size: 12.5px;
+      color: var(--muted);
+      margin-top: 10px;
+      line-height: 1.6;
+    }
+  </style>
+</head>
+<body>
+  <div class="wrap">
+    <header>
+      <div>
+        <h1>Calculadora de Balanza Perps (MFP)</h1>
+        <p class="sub">Simulador independiente 100% offline · Calcula ciclos, tiros RR 1:1, capital propio total y escenario si GANA o si PIERDE cada trade</p>
+      </div>
+      <div class="presets">
+        <button class="btn-preset active" data-preset="mfp5k">MyFundedPerps $5K Elite ($36)</button>
+        <button class="btn-preset" data-preset="mfp10k">MyFundedPerps $10K Elite ($76)</button>
+        <button class="btn-preset" data-preset="mfp25k">MyFundedPerps $25K Elite ($190)</button>
+        <button class="btn-preset" data-preset="mfp50k">MyFundedPerps $50K Elite ($396)</button>
+        <button class="btn-preset" data-preset="custom">⚙️ Personalizada</button>
+      </div>
+    </header>
+
+    <!-- Configuration Card -->
+    <section class="card">
+      <div class="card-title">
+        <h2>1. Reglas de la Empresa & Parámetros del Broker</h2>
+        <span id="cycle-badge" class="pill pill-ok">Se puede ciclar</span>
+      </div>
+
+      <div class="inputs-grid">
+        <label>
+          Tamaño Cuenta ($)
+          <input id="in-size" type="number" step="500" min="100" value="5000" />
+        </label>
+        <label>
+          Costo Examen ($)
+          <input id="in-fee" type="number" step="1" min="1" value="36" />
+        </label>
+        <label>
+          Colchón Spread/Fees ($)
+          <input id="in-spread" type="number" step="1" min="0" value="0" title="Extra sumado al costo del examen para absorber spreads" />
+        </label>
+        <label>
+          ¿Tiene Evaluación?
+          <select id="in-has-eval">
+            <option value="true" selected>Sí (1-Step)</option>
+            <option value="false">No (Instant Funded)</option>
+          </select>
+        </label>
+        <label>
+          Target Evaluación (%)
+          <input id="in-eval-target" type="number" step="0.5" min="0" value="10" />
+        </label>
+        <label>
+          Drawdown Estático (%)
+          <input id="in-dd" type="number" step="0.5" min="0.5" value="5" />
+        </label>
+        <label>
+          Daily Loss Limit - DLL (%)
+          <input id="in-dll" type="number" step="0.5" min="0" value="3" title="0 = Sin límite diario" />
+        </label>
+        <label>
+          Profit Split (%)
+          <input id="in-split" type="number" step="1" min="10" max="100" value="80" />
+        </label>
+        <label>
+          Profit por Retiro (%)
+          <input id="in-cycle-target" type="number" step="0.5" min="1" value="5" title="% de ganancia que haces en la fondeada antes de pedir cada retiro (ej. 5%)" />
+        </label>
+        <label>
+          Stop en Puntos (pts)
+          <input id="in-stop-pts" type="number" step="5" min="1" value="125" />
+        </label>
+        <label>
+          $/Punto 1.00 Lote Exness
+          <input id="in-broker-pt" type="number" step="0.1" min="0.01" value="1" title="Exness USTEC estándar = $1 por punto (1.00 lote)" />
+        </label>
+        <label>
+          Bono Depósito Broker (%)
+          <input id="in-bonus" type="number" step="10" min="0" max="300" value="0" title="Ej. 100% si tu broker duplica margen" />
+        </label>
+      </div>
+
+      <div class="sec-chips">
+        <span class="sec-chips-label">Ganancia si se quema el Examen:</span>
+        <button type="button" class="chip-btn active" data-seceval="0">$0 (Tablas)</button>
+        <button type="button" class="chip-btn" data-seceval="5">+$5</button>
+        <button type="button" class="chip-btn" data-seceval="10">+$10</button>
+        <button type="button" class="chip-btn" data-seceval="15">+$15</button>
+        <button type="button" class="chip-btn" data-seceval="20">+$20</button>
+        <label style="flex-direction: row; align-items: center; gap: 6px; margin-left: 4px;">
+          Otro ($):
+          <input id="in-sec-eval" type="number" step="1" min="0" value="0" style="width: 78px; padding: 5px 8px;" />
+        </label>
+      </div>
+
+      <div class="sec-chips" style="margin-top: 8px;">
+        <span class="sec-chips-label">Ganancia si se quema en Fondeada:</span>
+        <button type="button" class="chip-btn active" data-sec="0">$0 (Tablas)</button>
+        <button type="button" class="chip-btn" data-sec="10">+$10</button>
+        <button type="button" class="chip-btn" data-sec="25">+$25</button>
+        <button type="button" class="chip-btn" data-sec="50">+$50</button>
+        <button type="button" class="chip-btn" data-sec="75">+$75</button>
+        <button type="button" class="chip-btn" data-sec="150">+$150</button>
+        <label style="flex-direction: row; align-items: center; gap: 6px; margin-left: 4px;">
+          Otro ($):
+          <input id="in-secured" type="number" step="5" min="0" value="0" style="width: 78px; padding: 5px 8px;" />
+        </label>
+        <label style="flex-direction: row; align-items: center; gap: 6px; margin-left: 6px;">
+          Desde:
+          <select id="in-sec-from" style="padding: 5px 8px; font-size: 12px;">
+            <option value="2" selected>Ciclo 2 (recomendado)</option>
+            <option value="1">Ciclo 1 (todos)</option>
+          </select>
+        </label>
+      </div>
+    </section>
+
+    <!-- Top Summary KPIs -->
+    <section class="kpi-grid">
+      <div class="kpi highlight">
+        <div class="kpi-lbl">Capital Propio Total Necesario</div>
+        <div id="kpi-own-capital" class="kpi-val amb">$232</div>
+        <div id="kpi-own-sub" class="kpi-sub">Challenge $36 + Broker $196 (sin bono)</div>
+      </div>
+      <div class="kpi">
+        <div class="kpi-lbl">Capital Bruto Toda la Ruta</div>
+        <div id="kpi-gross-capital" class="kpi-val">$232</div>
+        <div id="kpi-gross-sub" class="kpi-sub">Challenge + pérdida acumulada broker</div>
+      </div>
+      <div class="kpi highlight-green">
+        <div class="kpi-lbl">Resultado al Quedar Free Risk</div>
+        <div id="kpi-freerisk-profit" class="kpi-val pos">+$168</div>
+        <div id="kpi-freerisk-sub" class="kpi-sub">En Ciclo 2 · Siguiente ciclo: +$368</div>
+      </div>
+      <div id="kpi-burn-card" class="kpi">
+        <div class="kpi-lbl">Resultado al Quemar la Cuenta</div>
+        <div id="kpi-burn-val" class="kpi-val">$0 (Tablas)</div>
+        <div id="kpi-burn-sub" class="kpi-sub">Examen: $0 · Fondeada: $0</div>
+      </div>
+      <div class="kpi">
+        <div class="kpi-lbl">Ciclos / Días Mínimos</div>
+        <div id="kpi-days" class="kpi-val cya">2 ciclos · 3 días</div>
+        <div id="kpi-days-sub" class="kpi-sub">Más 1-2 días de revisión entre retiros</div>
+      </div>
+      <div class="kpi">
+        <div class="kpi-lbl">Probabilidad de Llegar (50/50)</div>
+        <div id="kpi-prob" class="kpi-val">8.3%</div>
+        <div id="kpi-prob-sub" class="kpi-sub">1 de cada ~12 cuentas (las otras salen tablas)</div>
+      </div>
+    </section>
+
+    <!-- Route Map -->
+    <section class="card">
+      <div class="card-title">
+        <h2>2. Mapa de la Ruta hasta Free Risk</h2>
+        <span id="route-meta" class="sub" style="margin:0;"></span>
+      </div>
+      <div id="route-map" class="route-map"></div>
+      <div id="trick-banner" class="trick-banner"></div>
+    </section>
+
+    <!-- Shot-by-Shot Table -->
+    <section class="card">
+      <div class="card-title">
+        <h2>3. Registro de Tiros RR 1:1 (Si GANA en Prop vs. Si PIERDE en Prop)</h2>
+        <span id="shot-rule-badge" class="pill pill-warn">Tiro base: $125 · Máx 1 pérdida/día</span>
+      </div>
+      <div class="table-wrap">
+        <table>
+          <thead>
+            <tr>
+              <th class="nowrap">Día</th>
+              <th class="nowrap">Fase</th>
+              <th class="nowrap">Tiro</th>
+              <th class="nowrap">Arriesgas Prop</th>
+              <th class="nowrap">Stop</th>
+              <th class="nowrap">Exness USTEC</th>
+              <th>Si GANA en Prop (Cuenta / Exness / Te falta)</th>
+              <th>Si PIERDE en Prop (Cuenta / Exness / Te falta)</th>
+            </tr>
+          </thead>
+          <tbody id="shots-tbody"></tbody>
+        </table>
+      </div>
+      <div id="footer-notes" class="footer-notes"></div>
+    </section>
+  </div>
+
+  <script>
+    const $ = (id) => document.getElementById(id);
+
+    const PRESETS = {
+      mfp5k: {
+        size: 5000, fee: 36, spread: 0, hasEval: "true", evalTarget: 10,
+        dd: 5, dll: 3, split: 80, cycleTarget: 5, stopPts: 125, brokerPt: 1, bonus: 0, secEval: 0, secured: 0, secFrom: "2"
+      },
+      mfp10k: {
+        size: 10000, fee: 76, spread: 0, hasEval: "true", evalTarget: 10,
+        dd: 5, dll: 3, split: 80, cycleTarget: 5, stopPts: 125, brokerPt: 1, bonus: 0, secEval: 0, secured: 0, secFrom: "2"
+      },
+      mfp25k: {
+        size: 25000, fee: 190, spread: 0, hasEval: "true", evalTarget: 10,
+        dd: 5, dll: 3, split: 80, cycleTarget: 5, stopPts: 125, brokerPt: 1, bonus: 0, secEval: 0, secured: 0, secFrom: "2"
+      },
+      mfp50k: {
+        size: 50000, fee: 396, spread: 0, hasEval: "true", evalTarget: 10,
+        dd: 5, dll: 3, split: 80, cycleTarget: 5, stopPts: 125, brokerPt: 1, bonus: 0, secEval: 0, secured: 0, secFrom: "2"
+      },
+      custom: {
+        size: 10000, fee: 50, spread: 0, hasEval: "true", evalTarget: 8,
+        dd: 5, dll: 3, split: 80, cycleTarget: 5, stopPts: 125, brokerPt: 1, bonus: 0, secEval: 0, secured: 0, secFrom: "2"
+      }
+    };
+
+    const CUSTOM_STORAGE_KEY = "calc_balanza_custom_v1";
+
+    function saveCustomState() {
+      try {
+        const data = {
+          size: parseFloat($("in-size").value),
+          fee: parseFloat($("in-fee").value),
+          spread: parseFloat($("in-spread").value),
+          hasEval: $("in-has-eval").value,
+          evalTarget: parseFloat($("in-eval-target").value),
+          dd: parseFloat($("in-dd").value),
+          dll: parseFloat($("in-dll").value),
+          split: parseFloat($("in-split").value),
+          cycleTarget: parseFloat($("in-cycle-target").value),
+          stopPts: parseFloat($("in-stop-pts").value),
+          brokerPt: parseFloat($("in-broker-pt").value),
+          bonus: parseFloat($("in-bonus").value),
+          secEval: parseFloat($("in-sec-eval").value),
+          secured: parseFloat($("in-secured").value),
+          secFrom: $("in-sec-from").value,
+        };
+        localStorage.setItem(CUSTOM_STORAGE_KEY, JSON.stringify(data));
+      } catch (_) {}
+    }
+
+    function loadCustomPreset() {
+      try {
+        const raw = localStorage.getItem(CUSTOM_STORAGE_KEY);
+        if (raw) return { ...PRESETS.custom, ...JSON.parse(raw) };
+      } catch (_) {}
+      return PRESETS.custom;
+    }
+
+    function fmt(n, signed = false) {
+      const v = Math.round(n * 100) / 100;
+      const isInt = Math.abs(v - Math.round(v)) < 0.005;
+      const absStr = Math.abs(v).toLocaleString("en-US", {
+        minimumFractionDigits: isInt ? 0 : 2,
+        maximumFractionDigits: isInt ? 0 : 2
+      });
+      if (v < -0.004) return `-$${absStr}`;
+      if (signed && v > 0.004) return `+$${absStr}`;
+      return `$${absStr}`;
+    }
+
+    function compute() {
+      const size = Math.max(100, parseFloat($("in-size").value) || 5000);
+      const feeBase = Math.max(1, parseFloat($("in-fee").value) || 36);
+      const spreadPad = Math.max(0, parseFloat($("in-spread").value) || 0);
+      const fee = feeBase + spreadPad;
+      const hasEval = $("in-has-eval").value === "true";
+      const evalTargetPct = hasEval ? Math.max(0, parseFloat($("in-eval-target").value) || 0) : 0;
+      const ddPct = Math.max(0.5, parseFloat($("in-dd").value) || 5);
+      const dllPct = Math.max(0, parseFloat($("in-dll").value) || 0);
+      const splitPct = Math.min(100, Math.max(1, parseFloat($("in-split").value) || 80));
+      const cycleTargetPct = Math.max(0.5, parseFloat($("in-cycle-target").value) || 5);
+      const stopPts = Math.max(1, parseFloat($("in-stop-pts").value) || 125);
+      const brokerPtVal = Math.max(0.01, parseFloat($("in-broker-pt").value) || 1);
+      const bonusPct = Math.max(0, parseFloat($("in-bonus").value) || 0);
+      const secEval = Math.max(0, parseFloat($("in-sec-eval").value) || 0);
+      const securedFunded = Math.max(0, parseFloat($("in-secured").value) || 0);
+      const secFromCycle = parseInt($("in-sec-from").value, 10) || 2;
+
+      const ddUsd = size * (ddPct / 100);
+      const dllUsd = dllPct > 0 ? size * (dllPct / 100) : ddUsd;
+      const evalTargetUsd = size * (evalTargetPct / 100);
+      const cycleTargetUsd = size * (cycleTargetPct / 100);
+      const payoutNetUsd = cycleTargetUsd * (splitPct / 100);
+
+      // Tiro base RR 1:1 respetando DLL y dividiendo limpio el DD
+      let baseShot = ddUsd;
+      if (dllPct > 0 && dllUsd < ddUsd) {
+        // 2 tiros limpios para cubrir todo el DD sin tocar DLL (ej. DD $250, DLL $150 -> tiro $125)
+        let nLives = Math.ceil(ddUsd / dllUsd);
+        if (ddUsd / nLives >= dllUsd * 0.96) nLives += 1;
+        baseShot = ddUsd / nLives;
+      } else if (ddUsd >= 200) {
+        baseShot = ddUsd / 2;
+      }
+
+      const rows = [];
+      const nodes = [];
+      let pending = fee;
+      let totalBrokerLoss = 0;
+      let day = 0;
+      let prob = 1.0;
+
+      nodes.push({ num: 1, name: "Pago", val: fmt(-fee), cls: "neg" });
+      rows.push({
+        milestone: true,
+        label: `Pagas el challenge ${fmt(size)} ${spreadPad > 0 ? `(fee ${fmt(feeBase)} + colchón ${fmt(spreadPad)})` : ""}`,
+        right: fmt(pending)
+      });
+
+      // FASE EVALUACIÓN
+      if (hasEval && evalTargetUsd > 0) {
+        day += 1;
+        const evalTargetCover = pending + secEval; // si se quema (-DD), broker gana fee + secEval -> ganas +secEval netos
+        const evalRatio = evalTargetCover / ddUsd;
+        prob *= ddUsd / (evalTargetUsd + ddUsd);
+
+        let acctPnl = 0;
+        let shotNum = 0;
+        let safetyLoop = 0;
+        while (acctPnl < evalTargetUsd - 0.01 && safetyLoop < 30) {
+          safetyLoop++;
+          shotNum++;
+          const remaining = evalTargetUsd - acctPnl;
+          const maxSafeRisk = dllPct > 0 ? Math.min(acctPnl + baseShot, acctPnl + dllUsd * 0.92) : ddUsd;
+          let risk = baseShot;
+          if (acctPnl >= baseShot && remaining >= baseShot * 2 && maxSafeRisk >= baseShot * 2) {
+            risk = baseShot * 2;
+          }
+          risk = Math.min(risk, remaining);
+
+          const brokerRisk = risk * evalRatio;
+          const brokerLots = brokerRisk / (stopPts * brokerPtVal);
+
+          const winAcct = acctPnl + risk;
+          const winPending = pending + brokerRisk;
+          const loseAcct = acctPnl - risk;
+          const losePending = pending - brokerRisk;
+          const burnOutcome = secEval > 0 ? `si quema al día sig.: +${fmt(secEval)} ganancia` : `si quema al día sig.: $0 tablas`;
+          const loseNote = loseAcct <= -ddUsd + 0.01
+            ? (secEval > 0 ? `quema → +${fmt(secEval)} ganancia neta` : `quema → $0 tablas`)
+            : (loseAcct < 0
+              ? `${dllPct > 0 ? `paras hoy (DLL ${fmt(-dllUsd)})` : `queda ${fmt(ddUsd + loseAcct)} DD`} · ${burnOutcome}`
+              : `sigues ${fmt(loseAcct, true)} arriba`);
+
+          rows.push({
+            day,
+            phase: "Examen",
+            shot: `T${shotNum}`,
+            risk,
+            stopPts,
+            ratioPct: evalRatio * 100,
+            brokerLots,
+            brokerRisk,
+            winText: `<span class="pos">${fmt(winAcct, true)}</span> / <span class="neg">${fmt(-brokerRisk)}</span> / <strong>${fmt(winPending)}</strong>`,
+            loseText: `<span class="${loseAcct < 0 ? "neg" : "pos"}">${fmt(loseAcct, true)}</span> / <span class="pos">${fmt(brokerRisk, true)}</span> / <strong>${losePending <= 0 ? fmt(-losePending, true) : fmt(losePending)}</strong><span class="small-note">${loseNote}</span>`
+          });
+
+          acctPnl = winAcct;
+          pending = winPending;
+          totalBrokerLoss += brokerRisk;
+        }
+
+        nodes.push({ num: nodes.length + 1, name: "Examen OK", val: fmt(pending), cls: "amb" });
+        rows.push({
+          milestone: true,
+          label: `Examen aprobado (pasas a Fondeada)${secEval > 0 ? ` · Si se quemaba ganabas +${fmt(secEval)}` : ""}`,
+          right: fmt(pending)
+        });
+      }
+
+      // Verificar si la cuenta se puede ciclar
+      const c1Extra = secFromCycle <= 1 ? securedFunded : 0;
+      const firstCycleRatio = (pending + c1Extra) / ddUsd;
+      const firstCycleBrokerLoss = cycleTargetUsd * firstCycleRatio;
+      const netGainCycle1 = payoutNetUsd - firstCycleBrokerLoss;
+      const canCycle = netGainCycle1 > 0.01;
+
+      const badge = $("cycle-badge");
+      let cyclesToFreeRisk = 0;
+      let freeRiskProfit = 0;
+
+      if (!canCycle) {
+        badge.className = "pill pill-err";
+        badge.textContent = "NO se puede ciclar con estos parámetros";
+        $("trick-banner").innerHTML =
+          `<strong>⚠️ Atención:</strong> El retiro neto por ciclo (<strong>${fmt(payoutNetUsd)}</strong>) no supera la pérdida de cobertura en Exness del Ciclo 1 (<strong>${fmt(firstCycleBrokerLoss)}</strong>). Baja la <em>Ganancia si se quema</em> o sube la <em>Meta de Retiro / Ciclo (%)</em>.`;
+      } else {
+        // Simular ciclos en Fondeada hasta pending <= 0 (Free Risk) — permite hasta 15 ciclos
+        let cycleIdx = 0;
+        let maxCycles = 15;
+        const cycleReductions = [];
+
+        while (pending > 0.01 && cycleIdx < maxCycles) {
+          cycleIdx++;
+          day += 1;
+          prob *= ddUsd / (cycleTargetUsd + ddUsd);
+
+          const extraSec = cycleIdx >= secFromCycle ? securedFunded : 0;
+          const amountToCover = pending + extraSec;
+          const cycleRatio = amountToCover / ddUsd;
+
+          let acctPnl = 0;
+          let shotNum = 0;
+          let safety = 0;
+          let cycleBrokerLoss = 0;
+
+          while (acctPnl < cycleTargetUsd - 0.01 && safety < 20) {
+            safety++;
+            shotNum++;
+            const remaining = cycleTargetUsd - acctPnl;
+            const risk = Math.min(baseShot, remaining);
+            const brokerRisk = risk * cycleRatio;
+            const brokerLots = brokerRisk / (stopPts * brokerPtVal);
+
+            const winAcct = acctPnl + risk;
+            const winPending = pending + brokerRisk;
+            const loseAcct = acctPnl - risk;
+            const losePending = pending - brokerRisk;
+            const loseNote = loseAcct <= -ddUsd + 0.01
+              ? (extraSec > 0 ? `quema → +${fmt(extraSec)} asegurados` : `quema → $0 tablas`)
+              : (loseAcct < 0 ? `paras hoy (DLL ${fmt(-dllUsd)})` : `vuelves a ${fmt(loseAcct)}`);
+
+            rows.push({
+              day,
+              phase: `Ciclo ${cycleIdx}`,
+              shot: `T${shotNum}`,
+              risk,
+              stopPts,
+              ratioPct: cycleRatio * 100,
+              brokerLots,
+              brokerRisk,
+              winText: `<span class="pos">${fmt(winAcct, true)}</span> / <span class="neg">${fmt(-brokerRisk)}</span> / <strong>${fmt(winPending)}</strong>`,
+              loseText: `<span class="${loseAcct < 0 ? "neg" : "pos"}">${fmt(loseAcct, true)}</span> / <span class="pos">${fmt(brokerRisk, true)}</span> / <strong>${losePending <= 0 ? fmt(-losePending, true) : fmt(losePending)}</strong><span class="small-note">${loseNote}</span>`
+            });
+
+            acctPnl = winAcct;
+            pending = winPending;
+            cycleBrokerLoss += brokerRisk;
+            totalBrokerLoss += brokerRisk;
+          }
+
+          cycleReductions.push(payoutNetUsd - cycleBrokerLoss);
+          pending = pending - payoutNetUsd;
+
+          if (pending <= 0.01) {
+            cyclesToFreeRisk = cycleIdx;
+            freeRiskProfit = -pending;
+            nodes.push({
+              num: nodes.length + 1,
+              name: `Ciclo ${cycleIdx} 🚩`,
+              val: fmt(freeRiskProfit, true),
+              cls: "pos",
+              freerisk: true
+            });
+            rows.push({
+              milestoneGreen: true,
+              label: `Retiro Ciclo ${cycleIdx} (+${fmt(payoutNetUsd)}) → 🚩 FREE RISK ALCANZADO`,
+              right: fmt(freeRiskProfit, true)
+            });
+          } else {
+            nodes.push({
+              num: nodes.length + 1,
+              name: `Ciclo ${cycleIdx}`,
+              val: fmt(pending),
+              cls: "cya"
+            });
+            rows.push({
+              milestone: true,
+              label: `Retiro Ciclo ${cycleIdx} (+${fmt(payoutNetUsd)})`,
+              right: fmt(pending)
+            });
+          }
+        }
+
+        // Nodo siguiente (Ciclo Free Risk puro sin cobertura)
+        const nextProfit = freeRiskProfit + payoutNetUsd;
+        nodes.push({
+          num: nodes.length + 1,
+          name: `Ciclo ${cyclesToFreeRisk + 1} (Libre)`,
+          val: fmt(nextProfit, true),
+          cls: "pos"
+        });
+
+        badge.className = "pill pill-ok";
+        badge.textContent = `Sí: quedas Free Risk en el Ciclo ${cyclesToFreeRisk}`;
+
+        const redStr = cycleReductions.map((x) => fmt(x, true)).join(" → ");
+        $("trick-banner").innerHTML =
+          `<strong>El truco:</strong> en cada ciclo reduces tu pendiente más rápido (<strong>${redStr}</strong>) porque tu retiro neto por ciclo (<strong>${fmt(payoutNetUsd)}</strong>) supera el costo acumulado. A partir del <strong>Ciclo ${cyclesToFreeRisk + 1}</strong> operas al 0% de cobertura y cobras <strong>${fmt(payoutNetUsd)}</strong> limpios por ciclo.`;
+      }
+
+      // Capital total y propio real
+      const grossCapital = fee + totalBrokerLoss;
+      const brokerDepositNeeded = totalBrokerLoss / (1 + bonusPct / 100);
+      const ownCapitalNeeded = fee + brokerDepositNeeded;
+      const probPct = prob * 100;
+      const oneInN = prob > 0 ? Math.round(1 / prob) : 0;
+
+      $("kpi-own-capital").textContent = fmt(ownCapitalNeeded);
+      $("kpi-own-sub").textContent = bonusPct > 0
+        ? `Examen ${fmt(fee)} + Broker ${fmt(brokerDepositNeeded)} (con bono ${bonusPct}%)`
+        : `Examen ${fmt(fee)} + Broker ${fmt(totalBrokerLoss)} (sin bono)`;
+
+      $("kpi-gross-capital").textContent = fmt(grossCapital);
+      $("kpi-gross-sub").textContent = `Examen ${fmt(fee)} + pérdida máx. broker ${fmt(totalBrokerLoss)}`;
+
+      $("kpi-freerisk-profit").textContent = canCycle ? fmt(freeRiskProfit, true) : "—";
+      $("kpi-freerisk-sub").textContent = canCycle
+        ? `En Ciclo ${cyclesToFreeRisk} · Ciclo ${cyclesToFreeRisk + 1}: ${fmt(freeRiskProfit + payoutNetUsd, true)}`
+        : "Ajusta parámetros para ciclar";
+
+      // KPI Resultado al Quemar la Cuenta
+      const burnCard = $("kpi-burn-card");
+      const burnVal = $("kpi-burn-val");
+      const burnSub = $("kpi-burn-sub");
+      const hasBurnProfit = (hasEval && secEval > 0) || securedFunded > 0;
+      burnCard.className = hasBurnProfit ? "kpi highlight-green" : "kpi";
+      if (!hasBurnProfit) {
+        burnVal.className = "kpi-val";
+        burnVal.textContent = "$0 (Tablas)";
+        burnSub.textContent = `${hasEval ? "Examen: $0 · " : ""}Fondeada: $0 (recuperas todo)`;
+      } else if (hasEval && secEval > 0 && securedFunded > 0) {
+        burnVal.className = "kpi-val pos";
+        burnVal.textContent = secEval === securedFunded ? `${fmt(secEval, true)}` : `${fmt(secEval, true)} / ${fmt(securedFunded, true)}`;
+        burnSub.textContent = `Si quema Examen: ${fmt(secEval, true)} · Fondeada (desde C${secFromCycle}): ${fmt(securedFunded, true)}`;
+      } else if (hasEval && secEval > 0) {
+        burnVal.className = "kpi-val pos";
+        burnVal.textContent = `${fmt(secEval, true)} (Examen)`;
+        burnSub.textContent = `Si quema Examen: ${fmt(secEval, true)} netos · Fondeada: $0 tablas`;
+      } else {
+        burnVal.className = "kpi-val pos";
+        burnVal.textContent = `${fmt(securedFunded, true)} (Fondeada)`;
+        burnSub.textContent = `${hasEval ? "Examen: $0 tablas · " : ""}Fondeada desde Ciclo ${secFromCycle}: ${fmt(securedFunded, true)} netos`;
+      }
+
+      $("kpi-days").textContent = canCycle ? `${cyclesToFreeRisk} ciclo(s) · ${day} días` : "—";
+      $("kpi-days-sub").textContent = "Días operativos mínimos (+1 día por cada tiro perdedor)";
+
+      $("kpi-prob").textContent = canCycle ? `${probPct.toFixed(1)}%` : "—";
+      $("kpi-prob-sub").textContent = canCycle
+        ? `1 de cada ~${oneInN} intentos llega (los demás salen tablas)`
+        : "—";
+
+      $("route-meta").textContent = `DD ${fmt(-ddUsd)} · DLL ${dllPct > 0 ? fmt(-dllUsd) : "Sin DLL"} · Retiro neto ${fmt(payoutNetUsd)}/ciclo`;
+      $("shot-rule-badge").textContent = `Tiro base RR 1:1: ${fmt(baseShot)} · ${dllPct > 0 ? `Máx 1 pérdida/día (DLL ${fmt(-dllUsd)})` : "Sin DLL"}`;
+
+      // Render Route Map
+      $("route-map").innerHTML = nodes.map((n) => `
+        <div class="route-node ${n.freerisk ? "freerisk" : ""}">
+          <div class="node-circle">${n.num}</div>
+          <div class="node-name">${n.name}</div>
+          <div class="node-val ${n.cls}">${n.val}</div>
+        </div>
+      `).join("");
+
+      // Render Table
+      $("shots-tbody").innerHTML = rows.map((r) => {
+        if (r.milestone || r.milestoneGreen) {
+          return `<tr class="${r.milestoneGreen ? "milestone-green" : "milestone"}">
+            <td colspan="6">${r.label}</td>
+            <td colspan="2" style="text-align:right;">${r.right}</td>
+          </tr>`;
+        }
+        return `<tr>
+          <td class="mono nowrap">${r.day}</td>
+          <td class="nowrap">${r.phase}</td>
+          <td class="mono nowrap"><strong>${r.shot}</strong></td>
+          <td class="mono nowrap"><strong>${fmt(r.risk)}</strong></td>
+          <td class="mono nowrap">${r.stopPts} pts</td>
+          <td class="mono nowrap"><strong>${r.brokerLots.toFixed(2)} lotes</strong><span class="small-note">${fmt(r.brokerRisk)} (${r.ratioPct.toFixed(1)}%)</span></td>
+          <td class="mono">${r.winText}</td>
+          <td class="mono">${r.loseText}</td>
+        </tr>`;
+      }).join("");
+
+      $("footer-notes").innerHTML = `
+        <strong>Cómo leer la tabla:</strong><br/>
+        • <strong>Capital propio total necesario (${fmt(ownCapitalNeeded)}):</strong> es el dinero real que necesitas tener disponible entre el costo del challenge (${fmt(fee)}) y el margen de tu broker real (${fmt(brokerDepositNeeded)}) para aguantar toda la ruta hasta que lleguen los pagos de la prop (recuerda que el broker pierde al instante y la prop paga después de aprobar el retiro).<br/>
+        • <strong>Si pierdes un tiro y quedas negativo en el día:</strong> paras hasta el siguiente reset diario para jamás tocar el DLL (${dllPct > 0 ? fmt(-dllUsd) : "N/A"}). Al día siguiente repites el mismo tiro: si vuelve a perder y quema la cuenta, Exness suma la cobertura restante y quedas con <strong>${secEval > 0 ? "+" + fmt(secEval) + " netos en Examen" : "$0 tablas en Examen"}</strong> y <strong>${securedFunded > 0 ? "+" + fmt(securedFunded) + " netos desde Ciclo " + secFromCycle : "$0 tablas en Fondeada"}</strong>.<br/>
+        • <strong>Lotes del broker:</strong> calculados como <code>Riesgo_Broker ÷ (Stop_pts × $/punto_por_lote)</code>. Ajusta <em>$/Punto por Lote Broker</em> según las especificaciones de tu broker real.
+      `;
+    }
+
+    function applyPreset(key) {
+      const p = key === "custom" ? loadCustomPreset() : PRESETS[key];
+      if (!p) return;
+      $("in-size").value = p.size;
+      $("in-fee").value = p.fee;
+      $("in-spread").value = p.spread;
+      $("in-has-eval").value = p.hasEval;
+      $("in-eval-target").value = p.evalTarget;
+      $("in-dd").value = p.dd;
+      $("in-dll").value = p.dll;
+      $("in-split").value = p.split;
+      $("in-cycle-target").value = p.cycleTarget;
+      $("in-stop-pts").value = p.stopPts;
+      $("in-broker-pt").value = p.brokerPt;
+      $("in-bonus").value = p.bonus;
+      $("in-sec-eval").value = p.secEval || 0;
+      $("in-secured").value = p.secured || 0;
+      if (p.secFrom !== undefined) $("in-sec-from").value = p.secFrom;
+      document.querySelectorAll(".btn-preset").forEach((b) => b.classList.toggle("active", b.dataset.preset === key));
+      document.querySelectorAll("[data-seceval]").forEach((b) => b.classList.toggle("active", Number(b.dataset.seceval) === (p.secEval || 0)));
+      document.querySelectorAll("[data-sec]").forEach((b) => b.classList.toggle("active", Number(b.dataset.sec) === (p.secured || 0)));
+      compute();
+    }
+
+    document.querySelectorAll(".btn-preset").forEach((btn) => {
+      btn.addEventListener("click", () => applyPreset(btn.dataset.preset));
+    });
+
+    document.querySelectorAll("[data-seceval]").forEach((btn) => {
+      btn.addEventListener("click", () => {
+        $("in-sec-eval").value = btn.dataset.seceval;
+        document.querySelectorAll("[data-seceval]").forEach((b) => b.classList.toggle("active", b === btn));
+        document.querySelectorAll(".btn-preset").forEach((b) => b.classList.toggle("active", b.dataset.preset === "custom"));
+        saveCustomState();
+        compute();
+      });
+    });
+
+    document.querySelectorAll("[data-sec]").forEach((btn) => {
+      btn.addEventListener("click", () => {
+        $("in-secured").value = btn.dataset.sec;
+        document.querySelectorAll("[data-sec]").forEach((b) => b.classList.toggle("active", b === btn));
+        document.querySelectorAll(".btn-preset").forEach((b) => b.classList.toggle("active", b.dataset.preset === "custom"));
+        saveCustomState();
+        compute();
+      });
+    });
+
+    document.querySelectorAll("input, select").forEach((el) => {
+      const onEdit = () => {
+        document.querySelectorAll(".btn-preset").forEach((b) => b.classList.toggle("active", b.dataset.preset === "custom"));
+        saveCustomState();
+        compute();
+      };
+      el.addEventListener("input", onEdit);
+      el.addEventListener("change", onEdit);
+    });
+
+    compute();
+  </script>
+</body>
+</html>
