@@ -428,6 +428,7 @@
         <button type="button" class="chip-btn" data-seceval="10">+$10</button>
         <button type="button" class="chip-btn" data-seceval="15">+$15</button>
         <button type="button" class="chip-btn" data-seceval="20">+$20</button>
+        <button type="button" id="btn-auto-eval" class="chip-btn" style="border-color: var(--amber); color: var(--amber);" title="Iguala la ganancia exacta si se quema en Examen, Ciclo 1, Ciclo 2 o al quedar Free Risk">⚖️ Auto Igualado Total (+$14)</button>
         <label style="flex-direction: row; align-items: center; gap: 6px; margin-left: 4px;">
           Otro ($):
           <input id="in-sec-eval" type="number" step="1" min="0" value="0" style="width: 78px; padding: 5px 8px;" />
@@ -442,6 +443,7 @@
         <button type="button" class="chip-btn" data-sec="50">+$50</button>
         <button type="button" class="chip-btn" data-sec="75">+$75</button>
         <button type="button" class="chip-btn" data-sec="150">+$150</button>
+        <button type="button" id="btn-auto-funded" class="chip-btn" style="border-color: var(--cyan); color: var(--cyan);" title="Iguala la ganancia exacta si se quema en Fondeada vs. si logras retirar">⚖️ Auto Igualado (+$84)</button>
         <label style="flex-direction: row; align-items: center; gap: 6px; margin-left: 4px;">
           Otro ($):
           <input id="in-secured" type="number" step="5" min="0" value="0" style="width: 78px; padding: 5px 8px;" />
@@ -621,6 +623,32 @@
       const evalTargetUsd = size * (evalTargetPct / 100);
       const cycleTargetUsd = size * (cycleTargetPct / 100);
       const payoutNetUsd = cycleTargetUsd * (splitPct / 100);
+
+      // Cálculo exacto de valores "Auto Igualado" (ganas exactamente lo mismo si quema o si retira)
+      const re = hasEval && evalTargetUsd > 0 ? (evalTargetUsd / ddUsd) : 0;
+      const rc = cycleTargetUsd / ddUsd;
+      // 1) Auto Igualado en Fondeada (manteniendo el Examen actual y Ciclo 1 en tablas hasta llegar al ciclo objetivo)
+      const pAfterEvalCurrent = hasEval && evalTargetUsd > 0
+        ? (fee + (fee + secEval) * re)
+        : fee;
+      let autoFundedVal = 0;
+      if (secFromCycle === 1 || !hasEval) {
+        autoFundedVal = Math.max(0, Math.floor((payoutNetUsd / (1 + rc) - pAfterEvalCurrent) * 100) / 100);
+      } else {
+        const pAfterC1 = pAfterEvalCurrent * (1 + rc) - payoutNetUsd;
+        autoFundedVal = Math.max(0, Math.floor((payoutNetUsd / (1 + rc) - pAfterC1) * 100) / 100);
+      }
+      // 2) Auto Igualado Total (misma ganancia exacta si quema en Examen, Ciclo 1, Ciclo 2 o si gana Ciclo 2)
+      const autoEvalTotalVal = hasEval && evalTargetUsd > 0
+        ? Math.max(0, Math.floor(((payoutNetUsd * (2 + rc)) / ((1 + re) * Math.pow(1 + rc, 2)) - fee) * 100) / 100)
+        : autoFundedVal;
+
+      const btnAutoEval = $("btn-auto-eval");
+      const btnAutoFunded = $("btn-auto-funded");
+      btnAutoEval.dataset.val = autoEvalTotalVal;
+      btnAutoEval.textContent = `⚖️ Auto Igualado Total (${fmt(autoEvalTotalVal, true)})`;
+      btnAutoFunded.dataset.val = autoFundedVal;
+      btnAutoFunded.textContent = `⚖️ Auto Igualado (${fmt(autoFundedVal, true)})`;
 
       // Tiro base RR 1:1 respetando DLL y dividiendo limpio el DD
       let baseShot = ddUsd;
@@ -967,6 +995,26 @@
         saveCustomState();
         compute();
       });
+    });
+
+    $("btn-auto-funded").addEventListener("click", () => {
+      const val = parseFloat($("btn-auto-funded").dataset.val) || 0;
+      $("in-secured").value = val;
+      document.querySelectorAll("[data-sec]").forEach((b) => b.classList.remove("active"));
+      document.querySelectorAll(".btn-preset").forEach((b) => b.classList.toggle("active", b.dataset.preset === "custom"));
+      saveCustomState();
+      compute();
+    });
+
+    $("btn-auto-eval").addEventListener("click", () => {
+      const val = parseFloat($("btn-auto-eval").dataset.val) || 0;
+      $("in-sec-eval").value = val;
+      $("in-secured").value = val;
+      $("in-sec-from").value = "1";
+      document.querySelectorAll("[data-seceval], [data-sec]").forEach((b) => b.classList.remove("active"));
+      document.querySelectorAll(".btn-preset").forEach((b) => b.classList.toggle("active", b.dataset.preset === "custom"));
+      saveCustomState();
+      compute();
     });
 
     document.querySelectorAll("input, select").forEach((el) => {
