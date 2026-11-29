@@ -412,6 +412,10 @@
           <input id="in-stop-pts" type="number" step="5" min="1" value="125" />
         </label>
         <label>
+          Precio NAS100 ($)
+          <input id="in-price" type="number" step="50" min="100" value="26650" title="Se usa para calcular Size USD y Leverage mínimo en MyFundedPerps" />
+        </label>
+        <label>
           $/Punto 1.00 Lote Exness
           <input id="in-broker-pt" type="number" step="0.1" min="0.01" value="1" title="Exness USTEC estándar = $1 por punto (1.00 lote)" />
         </label>
@@ -515,7 +519,7 @@
               <th class="nowrap">Día</th>
               <th class="nowrap">Fase</th>
               <th class="nowrap">Tiro</th>
-              <th class="nowrap">Arriesgas Prop</th>
+              <th class="nowrap">Prop (Riesgo / Size / Lev)</th>
               <th class="nowrap">Stop</th>
               <th class="nowrap">Exness USTEC</th>
               <th>Si GANA en Prop (Cuenta / Exness / Te falta)</th>
@@ -612,11 +616,20 @@
       const splitPct = Math.min(100, Math.max(1, parseFloat($("in-split").value) || 80));
       const cycleTargetPct = Math.max(0.5, parseFloat($("in-cycle-target").value) || 5);
       const stopPts = Math.max(1, parseFloat($("in-stop-pts").value) || 125);
+      const assetPrice = Math.max(100, parseFloat($("in-price").value) || 26650);
       const brokerPtVal = Math.max(0.01, parseFloat($("in-broker-pt").value) || 1);
       const bonusPct = Math.max(0, parseFloat($("in-bonus").value) || 0);
       const secEval = Math.max(0, parseFloat($("in-sec-eval").value) || 0);
       const securedFunded = Math.max(0, parseFloat($("in-secured").value) || 0);
       const secFromCycle = parseInt($("in-sec-from").value, 10) || 2;
+
+      const formatPropCell = (riskUsd) => {
+        const sizeUsd = (riskUsd / stopPts) * assetPrice;
+        const levMin = sizeUsd / size;
+        const levCls = levMin > 12 ? "neg" : "cya";
+        const levWarn = levMin > 12 ? `⚠️ ${levMin.toFixed(1)}x > 12x` : `Cross 12x (usa ${levMin.toFixed(1)}x)`;
+        return `<strong>${fmt(riskUsd)}</strong><span class="small-note">Size ${fmt(sizeUsd)} · <span class="${levCls}">${levWarn}</span></span>`;
+      };
 
       const ddUsd = size * (ddPct / 100);
       const dllUsd = dllPct > 0 ? size * (dllPct / 100) : ddUsd;
@@ -933,7 +946,7 @@
           <td class="mono nowrap">${r.day}</td>
           <td class="nowrap">${r.phase}</td>
           <td class="mono nowrap"><strong>${r.shot}</strong></td>
-          <td class="mono nowrap"><strong>${fmt(r.risk)}</strong></td>
+          <td class="mono nowrap">${formatPropCell(r.risk)}</td>
           <td class="mono nowrap">${r.stopPts} pts</td>
           <td class="mono nowrap"><strong>${r.brokerLots.toFixed(2)} lotes</strong><span class="small-note">${fmt(r.brokerRisk)} (${r.ratioPct.toFixed(1)}%)</span></td>
           <td class="mono">${r.winText}</td>
