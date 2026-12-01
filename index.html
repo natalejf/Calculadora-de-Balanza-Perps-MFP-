@@ -423,6 +423,16 @@
           Bono Depósito Broker (%)
           <input id="in-bonus" type="number" step="10" min="0" max="300" value="0" title="Ej. 100% si tu broker duplica margen" />
         </label>
+        <label>
+          Ciclos a Cubrir / Simular
+          <select id="in-target-cycles" title="Auto se detiene apenas llegas a Free Risk. Si eliges 2, 3 o más, sigue simulando y cubriendo hasta ese retiro.">
+            <option value="0" selected>Auto (hasta Free Risk)</option>
+            <option value="2">Hasta 2 ciclos (retiros)</option>
+            <option value="3">Hasta 3 ciclos (retiros)</option>
+            <option value="4">Hasta 4 ciclos (retiros)</option>
+            <option value="5">Hasta 5 ciclos (retiros)</option>
+          </select>
+        </label>
       </div>
 
       <div class="sec-chips">
@@ -578,6 +588,7 @@
           price: parseFloat($("in-price").value),
           brokerPt: parseFloat($("in-broker-pt").value),
           bonus: parseFloat($("in-bonus").value),
+          targetCycles: $("in-target-cycles").value,
           secEval: parseFloat($("in-sec-eval").value),
           secured: parseFloat($("in-secured").value),
           secFrom: $("in-sec-from").value,
@@ -621,6 +632,7 @@
       const assetPrice = Math.max(100, parseFloat($("in-price").value) || 26650);
       const brokerPtVal = Math.max(0.01, parseFloat($("in-broker-pt").value) || 1);
       const bonusPct = Math.max(0, parseFloat($("in-bonus").value) || 0);
+      const targetCycles = Math.max(0, parseInt($("in-target-cycles").value, 10) || 0);
       let secEval = Math.max(0, parseFloat($("in-sec-eval").value) || 0);
       let securedFunded = Math.max(0, parseFloat($("in-secured").value) || 0);
       let secFromCycle = parseInt($("in-sec-from").value, 10) || 2;
@@ -662,13 +674,16 @@
       const baseCyclesTablas = findBaseCycles(pAfterEvalTablas);
       const baseCyclesCurrent = findBaseCycles(pAfterEvalCurrent);
 
+      const effCyclesCurrent = baseCyclesCurrent > 0 ? Math.max(baseCyclesCurrent, targetCycles) : 0;
+      const effCyclesTablas = baseCyclesTablas > 0 ? Math.max(baseCyclesTablas, targetCycles) : 0;
+
       let autoFundedVal = 0;
       let autoFundedEffFrom = secFromCycle;
-      if (baseCyclesCurrent > 0) {
-        autoFundedEffFrom = (!hasEval || baseCyclesCurrent === 1) ? 1 : Math.min(secFromCycle, baseCyclesCurrent);
+      if (effCyclesCurrent > 0) {
+        autoFundedEffFrom = (!hasEval || effCyclesCurrent === 1) ? 1 : Math.min(secFromCycle, effCyclesCurrent);
         let a = pAfterEvalCurrent;
         let b = 0;
-        for (let k = 1; k <= baseCyclesCurrent; k++) {
+        for (let k = 1; k <= effCyclesCurrent; k++) {
           a = a * (1 + rc) - payoutNetUsd;
           b = b * (1 + rc) + (k >= autoFundedEffFrom ? rc : 0);
         }
@@ -676,10 +691,10 @@
       }
 
       let autoEvalTotalVal = 0;
-      if (baseCyclesTablas > 0) {
+      if (effCyclesTablas > 0) {
         let a2 = pAfterEvalTablas;
         let b2 = re;
-        for (let k = 1; k <= baseCyclesTablas; k++) {
+        for (let k = 1; k <= effCyclesTablas; k++) {
           a2 = a2 * (1 + rc) - payoutNetUsd;
           b2 = b2 * (1 + rc) + rc;
         }
@@ -807,22 +822,24 @@
 
       const badge = $("cycle-badge");
       let cyclesToFreeRisk = 0;
+      let totalSimCycles = 0;
       let freeRiskProfit = 0;
+      let finalSimProfit = 0;
 
       if (canCycle) {
-        // Simular ciclos en Fondeada hasta pending <= 0 (Free Risk) — permite hasta 20 ciclos
+        // Simular ciclos en Fondeada hasta pending <= 0 (Free Risk) y opcionalmente hasta targetCycles
         let cycleIdx = 0;
         const maxCycles = 20;
         const cycleReductions = [];
 
-        while (pending > 0.01 && cycleIdx < maxCycles) {
+        while ((pending > 0.01 || cycleIdx < targetCycles) && cycleIdx < maxCycles) {
           cycleIdx++;
           const extraSec = cycleIdx >= secFromCycle ? securedFunded : 0;
-          const amountToCover = pending + extraSec;
+          const amountToCover = Math.max(0, pending + extraSec);
           const cycleRatio = amountToCover / ddUsd;
           const expectedCycleBrokerLoss = cycleTargetUsd * cycleRatio;
 
-          // Verificar que este ciclo realmente reduzca la deuda (evita bucles infinitos o Ciclo 0!)
+          // Verificar que este ciclo no pierda más en Exness de lo que paga el retiro
           if (expectedCycleBrokerLoss >= payoutNetUsd - 0.01) {
             canCycle = false;
             blockReason = `En el <strong>Ciclo ${cycleIdx}</strong> la cobertura en Exness (<strong>${fmt(expectedCycleBrokerLoss)}</strong>) iguala o supera el retiro neto (<strong>${fmt(payoutNetUsd)}</strong>). Baja la ganancia asegurada o sube el % de Profit/Split.`;
@@ -849,8 +866,9 @@
             const winPending = pending + brokerRisk;
             const loseAcct = acctPnl - risk;
             const losePending = pending - brokerRisk;
+            const burnNet = -losePending;
             const loseNote = loseAcct <= -ddUsd + 0.01
-              ? (extraSec > 0 ? `quema → +${fmt(extraSec)} asegurados` : `quema → $0 tablas`)
+              ? (burnNet > 0.01 ? `quema → ${fmt(burnNet, true)} netos` : `quema → $0 tablas`)
               : (loseAcct < 0 ? `paras hoy (DLL ${fmt(-dllUsd)})` : `vuelves a ${fmt(loseAcct)}`);
 
             rows.push({
@@ -862,7 +880,7 @@
               ratioPct: cycleRatio * 100,
               brokerLots,
               brokerRisk,
-              winText: `<span class="pos">${fmt(winAcct, true)}</span> / <span class="neg">${fmt(-brokerRisk)}</span> / <strong>${fmt(winPending)}</strong>`,
+              winText: `<span class="pos">${fmt(winAcct, true)}</span> / <span class="neg">${fmt(-brokerRisk)}</span> / <strong>${winPending <= 0 ? fmt(-winPending, true) : fmt(winPending)}</strong>`,
               loseText: `<span class="${loseAcct < 0 ? "neg" : "pos"}">${fmt(loseAcct, true)}</span> / <span class="pos">${fmt(brokerRisk, true)}</span> / <strong>${losePending <= 0 ? fmt(-losePending, true) : fmt(losePending)}</strong><span class="small-note">${loseNote}</span>`
             });
 
@@ -874,21 +892,29 @@
 
           cycleReductions.push(payoutNetUsd - cycleBrokerLoss);
           pending = pending - payoutNetUsd;
+          totalSimCycles = cycleIdx;
 
           if (pending <= 0.01) {
-            cyclesToFreeRisk = cycleIdx;
-            freeRiskProfit = Math.max(0, -pending);
+            const curProfit = Math.max(0, -pending);
+            finalSimProfit = curProfit;
+            const isFirstFreeRisk = cyclesToFreeRisk === 0;
+            if (isFirstFreeRisk) {
+              cyclesToFreeRisk = cycleIdx;
+              freeRiskProfit = curProfit;
+            }
             nodes.push({
               num: nodes.length + 1,
-              name: `Ciclo ${cycleIdx} 🚩`,
-              val: fmt(freeRiskProfit, true),
+              name: isFirstFreeRisk ? `Ciclo ${cycleIdx} 🚩` : `Ciclo ${cycleIdx} (${cycleRatio > 0.001 ? "Cubierto" : "Libre"})`,
+              val: fmt(curProfit, true),
               cls: "pos",
-              freerisk: true
+              freerisk: isFirstFreeRisk
             });
             rows.push({
               milestoneGreen: true,
-              label: `Retiro Ciclo ${cycleIdx} (+${fmt(payoutNetUsd)}) → 🚩 FREE RISK ALCANZADO`,
-              right: fmt(freeRiskProfit, true)
+              label: isFirstFreeRisk
+                ? `Retiro Ciclo ${cycleIdx} (+${fmt(payoutNetUsd)}) → 🚩 FREE RISK ALCANZADO`
+                : `Retiro Ciclo ${cycleIdx} (+${fmt(payoutNetUsd)}) → Profit acumulado`,
+              right: fmt(curProfit, true)
             });
           } else {
             nodes.push({
@@ -911,20 +937,22 @@
         }
 
         if (canCycle) {
-          const nextProfit = freeRiskProfit + payoutNetUsd;
+          const nextProfit = finalSimProfit + payoutNetUsd;
           nodes.push({
             num: nodes.length + 1,
-            name: `Ciclo ${cyclesToFreeRisk + 1} (Libre)`,
+            name: `Ciclo ${totalSimCycles + 1} (Libre)`,
             val: fmt(nextProfit, true),
             cls: "pos"
           });
 
           badge.className = "pill pill-ok";
-          badge.textContent = `Sí: quedas Free Risk en el Ciclo ${cyclesToFreeRisk}`;
+          badge.textContent = totalSimCycles > cyclesToFreeRisk
+            ? `Free Risk en Ciclo ${cyclesToFreeRisk} · Simulado hasta Ciclo ${totalSimCycles}`
+            : `Sí: quedas Free Risk en el Ciclo ${cyclesToFreeRisk}`;
 
           const redStr = cycleReductions.map((x) => fmt(x, true)).join(" → ");
           $("trick-banner").innerHTML =
-            `<strong>El truco:</strong> en cada ciclo reduces tu pendiente más rápido (<strong>${redStr}</strong>) porque tu retiro neto por ciclo (<strong>${fmt(payoutNetUsd)}</strong>) supera el costo acumulado. A partir del <strong>Ciclo ${cyclesToFreeRisk + 1}</strong> operas al 0% de cobertura y cobras <strong>${fmt(payoutNetUsd)}</strong> limpios por ciclo.`;
+            `<strong>El truco:</strong> en cada ciclo reduces tu pendiente / sumas neto (<strong>${redStr}</strong>) porque tu retiro neto por ciclo (<strong>${fmt(payoutNetUsd)}</strong>) supera el costo de cobertura. A partir del <strong>Ciclo ${totalSimCycles + 1}</strong> operas al 0% de cobertura y cobras <strong>${fmt(payoutNetUsd)}</strong> limpios por ciclo.`;
         }
       }
 
@@ -950,9 +978,11 @@
       $("kpi-gross-capital").textContent = fmt(grossCapital);
       $("kpi-gross-sub").textContent = `Examen ${fmt(fee)} + pérdida máx. broker ${fmt(totalBrokerLoss)}`;
 
-      $("kpi-freerisk-profit").textContent = canCycle ? fmt(freeRiskProfit, true) : "—";
+      $("kpi-freerisk-profit").textContent = canCycle ? fmt(finalSimProfit, true) : "—";
       $("kpi-freerisk-sub").textContent = canCycle
-        ? `En Ciclo ${cyclesToFreeRisk} · Ciclo ${cyclesToFreeRisk + 1}: ${fmt(freeRiskProfit + payoutNetUsd, true)}`
+        ? (totalSimCycles > cyclesToFreeRisk
+          ? `Fin Ciclo ${totalSimCycles} (Free Risk en C${cyclesToFreeRisk}) · C${totalSimCycles + 1}: ${fmt(finalSimProfit + payoutNetUsd, true)}`
+          : `En Ciclo ${cyclesToFreeRisk} · Ciclo ${cyclesToFreeRisk + 1}: ${fmt(finalSimProfit + payoutNetUsd, true)}`)
         : "Ajusta parámetros para ciclar";
 
       // KPI Resultado al Quemar la Cuenta
@@ -979,7 +1009,7 @@
         burnSub.textContent = `${hasEval ? "Examen: $0 tablas · " : ""}Fondeada desde Ciclo ${secFromCycle}: ${fmt(securedFunded, true)} netos`;
       }
 
-      $("kpi-days").textContent = canCycle ? `${cyclesToFreeRisk} ciclo(s) · ${day} días` : "—";
+      $("kpi-days").textContent = canCycle ? `${totalSimCycles} ciclo(s) · ${day} días` : "—";
       $("kpi-days-sub").textContent = "Días operativos mínimos (+1 día por cada tiro perdedor)";
 
       $("kpi-prob").textContent = canCycle ? `${probPct.toFixed(1)}%` : "—";
@@ -1044,6 +1074,7 @@
       if (p.price !== undefined) $("in-price").value = p.price;
       $("in-broker-pt").value = p.brokerPt;
       $("in-bonus").value = p.bonus;
+      $("in-target-cycles").value = p.targetCycles !== undefined ? String(p.targetCycles) : "0";
       $("in-sec-eval").value = p.secEval || 0;
       $("in-secured").value = p.secured || 0;
       if (p.secFrom !== undefined) $("in-sec-from").value = p.secFrom;
