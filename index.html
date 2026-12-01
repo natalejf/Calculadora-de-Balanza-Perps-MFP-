@@ -356,7 +356,6 @@
         <button class="btn-preset" data-preset="mfp10k">MyFundedPerps $10K Elite ($76)</button>
         <button class="btn-preset" data-preset="mfp25k">MyFundedPerps $25K Elite ($190)</button>
         <button class="btn-preset" data-preset="mfp50k">MyFundedPerps $50K Elite ($396)</button>
-        <button class="btn-preset" data-preset="mfp100k">🧪 Sandbox $100K (20× $5K · $720)</button>
         <button class="btn-preset" data-preset="custom">⚙️ Personalizada</button>
       </div>
     </header>
@@ -411,6 +410,10 @@
         <label>
           Stop en Puntos (pts)
           <input id="in-stop-pts" type="number" step="5" min="1" value="125" />
+        </label>
+        <label>
+          Precio NAS100 ($)
+          <input id="in-price" type="number" step="50" min="100" value="26650" title="Se usa para calcular Size USD y Leverage mínimo en MyFundedPerps" />
         </label>
         <label>
           $/Punto 1.00 Lote Exness
@@ -516,7 +519,7 @@
               <th class="nowrap">Día</th>
               <th class="nowrap">Fase</th>
               <th class="nowrap">Tiro</th>
-              <th class="nowrap">Arriesgas Prop</th>
+              <th class="nowrap">Prop (Riesgo / Size / Lev)</th>
               <th class="nowrap">Stop</th>
               <th class="nowrap">Exness USTEC</th>
               <th>Si GANA en Prop (Cuenta / Exness / Te falta)</th>
@@ -550,10 +553,6 @@
         size: 50000, fee: 396, spread: 0, hasEval: "true", evalTarget: 10,
         dd: 5, dll: 3, split: 80, cycleTarget: 5, stopPts: 125, brokerPt: 1, bonus: 0, secEval: 0, secured: 0, secFrom: "2"
       },
-      mfp100k: {
-        size: 100000, fee: 720, spread: 0, hasEval: "true", evalTarget: 10,
-        dd: 5, dll: 3, split: 80, cycleTarget: 5, stopPts: 125, brokerPt: 1, bonus: 0, secEval: 0, secured: 0, secFrom: "2"
-      },
       custom: {
         size: 10000, fee: 50, spread: 0, hasEval: "true", evalTarget: 8,
         dd: 5, dll: 3, split: 80, cycleTarget: 5, stopPts: 125, brokerPt: 1, bonus: 0, secEval: 0, secured: 0, secFrom: "2"
@@ -561,6 +560,7 @@
     };
 
     const CUSTOM_STORAGE_KEY = "calc_balanza_custom_v1";
+    let autoMode = "none"; // "none" | "funded" | "total"
 
     function saveCustomState() {
       try {
@@ -575,6 +575,7 @@
           split: parseFloat($("in-split").value),
           cycleTarget: parseFloat($("in-cycle-target").value),
           stopPts: parseFloat($("in-stop-pts").value),
+          price: parseFloat($("in-price").value),
           brokerPt: parseFloat($("in-broker-pt").value),
           bonus: parseFloat($("in-bonus").value),
           secEval: parseFloat($("in-sec-eval").value),
@@ -617,11 +618,20 @@
       const splitPct = Math.min(100, Math.max(1, parseFloat($("in-split").value) || 80));
       const cycleTargetPct = Math.max(0.5, parseFloat($("in-cycle-target").value) || 5);
       const stopPts = Math.max(1, parseFloat($("in-stop-pts").value) || 125);
+      const assetPrice = Math.max(100, parseFloat($("in-price").value) || 26650);
       const brokerPtVal = Math.max(0.01, parseFloat($("in-broker-pt").value) || 1);
       const bonusPct = Math.max(0, parseFloat($("in-bonus").value) || 0);
-      const secEval = Math.max(0, parseFloat($("in-sec-eval").value) || 0);
-      const securedFunded = Math.max(0, parseFloat($("in-secured").value) || 0);
-      const secFromCycle = parseInt($("in-sec-from").value, 10) || 2;
+      let secEval = Math.max(0, parseFloat($("in-sec-eval").value) || 0);
+      let securedFunded = Math.max(0, parseFloat($("in-secured").value) || 0);
+      let secFromCycle = parseInt($("in-sec-from").value, 10) || 2;
+
+      const formatPropCell = (riskUsd) => {
+        const sizeUsd = (riskUsd / stopPts) * assetPrice;
+        const levMin = sizeUsd / size;
+        const levCls = levMin > 12 ? "neg" : "cya";
+        const levWarn = levMin > 12 ? `⚠️ ${levMin.toFixed(1)}x > 12x` : `Cross 12x (usa ${levMin.toFixed(1)}x)`;
+        return `<strong>${fmt(riskUsd)}</strong><span class="small-note">Size ${fmt(sizeUsd)} · <span class="${levCls}">${levWarn}</span></span>`;
+      };
 
       const ddUsd = size * (ddPct / 100);
       const dllUsd = dllPct > 0 ? size * (dllPct / 100) : ddUsd;
@@ -629,33 +639,77 @@
       const cycleTargetUsd = size * (cycleTargetPct / 100);
       const payoutNetUsd = cycleTargetUsd * (splitPct / 100);
 
-      // Cálculo exacto de valores "Auto Igualado" (ganas exactamente lo mismo si quema o si retira)
+      // Cálculo exacto y general de "Auto Igualado" para cualquier número de ciclos N (1..20)
       const re = hasEval && evalTargetUsd > 0 ? (evalTargetUsd / ddUsd) : 0;
       const rc = cycleTargetUsd / ddUsd;
+
+      const findBaseCycles = (pStart) => {
+        let p = pStart;
+        let n = 0;
+        while (p > 0.01 && n < 20) {
+          n++;
+          if (p * rc >= payoutNetUsd - 0.01) return 0;
+          p = p * (1 + rc) - payoutNetUsd;
+        }
+        return p <= 0.01 ? n : 0;
+      };
+
+      const pAfterEvalTablas = fee * (1 + re);
       const pAfterEvalCurrent = hasEval && evalTargetUsd > 0
         ? (fee + (fee + secEval) * re)
         : fee;
 
-      // Determinar si en tablas ya queda Free Risk en Ciclo 1 o en Ciclo 2
-      const pAfterC1Base = pAfterEvalCurrent * (1 + rc) - payoutNetUsd;
+      const baseCyclesTablas = findBaseCycles(pAfterEvalTablas);
+      const baseCyclesCurrent = findBaseCycles(pAfterEvalCurrent);
+
       let autoFundedVal = 0;
-      if (secFromCycle === 1 || !hasEval || pAfterC1Base <= 0.01) {
-        // Free Risk en Ciclo 1 -> igualar sobre Ciclo 1
-        autoFundedVal = Math.max(0, Math.floor((payoutNetUsd / (1 + rc) - pAfterEvalCurrent) * 100) / 100);
-      } else {
-        // Free Risk en Ciclo 2 -> igualar sobre Ciclo 2
-        autoFundedVal = Math.max(0, Math.floor((payoutNetUsd / (1 + rc) - pAfterC1Base) * 100) / 100);
+      let autoFundedEffFrom = secFromCycle;
+      if (baseCyclesCurrent > 0) {
+        autoFundedEffFrom = (!hasEval || baseCyclesCurrent === 1) ? 1 : Math.min(secFromCycle, baseCyclesCurrent);
+        let a = pAfterEvalCurrent;
+        let b = 0;
+        for (let k = 1; k <= baseCyclesCurrent; k++) {
+          a = a * (1 + rc) - payoutNetUsd;
+          b = b * (1 + rc) + (k >= autoFundedEffFrom ? rc : 0);
+        }
+        autoFundedVal = Math.max(0, Math.floor((-a / (1 + b)) * 100) / 100);
       }
-      const autoEvalTotalVal = hasEval && evalTargetUsd > 0
-        ? Math.max(0, Math.floor(((payoutNetUsd * (2 + rc)) / ((1 + re) * Math.pow(1 + rc, 2)) - fee) * 100) / 100)
-        : autoFundedVal;
+
+      let autoEvalTotalVal = 0;
+      if (baseCyclesTablas > 0) {
+        let a2 = pAfterEvalTablas;
+        let b2 = re;
+        for (let k = 1; k <= baseCyclesTablas; k++) {
+          a2 = a2 * (1 + rc) - payoutNetUsd;
+          b2 = b2 * (1 + rc) + rc;
+        }
+        autoEvalTotalVal = Math.max(0, Math.floor((-a2 / (1 + b2)) * 100) / 100);
+      }
+
+      // Si el usuario activó un botón "Auto Igualado", mantenerlo sincronizado al cambiar costo/split/tamaño
+      if (autoMode === "total") {
+        secEval = autoEvalTotalVal;
+        securedFunded = autoEvalTotalVal;
+        secFromCycle = 1;
+        $("in-sec-eval").value = secEval;
+        $("in-secured").value = securedFunded;
+        $("in-sec-from").value = "1";
+      } else if (autoMode === "funded") {
+        securedFunded = autoFundedVal;
+        secFromCycle = autoFundedEffFrom;
+        $("in-secured").value = securedFunded;
+        $("in-sec-from").value = String(secFromCycle);
+      }
 
       const btnAutoEval = $("btn-auto-eval");
       const btnAutoFunded = $("btn-auto-funded");
       btnAutoEval.dataset.val = autoEvalTotalVal;
       btnAutoEval.textContent = `⚖️ Auto Igualado Total (${fmt(autoEvalTotalVal, true)})`;
+      btnAutoEval.classList.toggle("active", autoMode === "total");
       btnAutoFunded.dataset.val = autoFundedVal;
+      btnAutoFunded.dataset.effFrom = autoFundedEffFrom;
       btnAutoFunded.textContent = `⚖️ Auto Igualado (${fmt(autoFundedVal, true)})`;
+      btnAutoFunded.classList.toggle("active", autoMode === "funded");
 
       // Tiro base RR 1:1 respetando DLL y dividiendo limpio el DD
       let baseShot = ddUsd;
@@ -957,7 +1011,7 @@
           <td class="mono nowrap">${r.day}</td>
           <td class="nowrap">${r.phase}</td>
           <td class="mono nowrap"><strong>${r.shot}</strong></td>
-          <td class="mono nowrap"><strong>${fmt(r.risk)}</strong></td>
+          <td class="mono nowrap">${formatPropCell(r.risk)}</td>
           <td class="mono nowrap">${r.stopPts} pts</td>
           <td class="mono nowrap"><strong>${r.brokerLots.toFixed(2)} lotes</strong><span class="small-note">${fmt(r.brokerRisk)} (${r.ratioPct.toFixed(1)}%)</span></td>
           <td class="mono">${r.winText}</td>
@@ -976,6 +1030,7 @@
     function applyPreset(key) {
       const p = key === "custom" ? loadCustomPreset() : PRESETS[key];
       if (!p) return;
+      autoMode = "none";
       $("in-size").value = p.size;
       $("in-fee").value = p.fee;
       $("in-spread").value = p.spread;
@@ -986,6 +1041,7 @@
       $("in-split").value = p.split;
       $("in-cycle-target").value = p.cycleTarget;
       $("in-stop-pts").value = p.stopPts;
+      if (p.price !== undefined) $("in-price").value = p.price;
       $("in-broker-pt").value = p.brokerPt;
       $("in-bonus").value = p.bonus;
       $("in-sec-eval").value = p.secEval || 0;
@@ -1003,6 +1059,7 @@
 
     document.querySelectorAll("[data-seceval]").forEach((btn) => {
       btn.addEventListener("click", () => {
+        if (autoMode === "total") autoMode = "none";
         $("in-sec-eval").value = btn.dataset.seceval;
         document.querySelectorAll("[data-seceval]").forEach((b) => b.classList.toggle("active", b === btn));
         document.querySelectorAll(".btn-preset").forEach((b) => b.classList.toggle("active", b.dataset.preset === "custom"));
@@ -1013,6 +1070,7 @@
 
     document.querySelectorAll("[data-sec]").forEach((btn) => {
       btn.addEventListener("click", () => {
+        autoMode = "none";
         $("in-secured").value = btn.dataset.sec;
         document.querySelectorAll("[data-sec]").forEach((b) => b.classList.toggle("active", b === btn));
         document.querySelectorAll(".btn-preset").forEach((b) => b.classList.toggle("active", b.dataset.preset === "custom"));
@@ -1022,30 +1080,37 @@
     });
 
     $("btn-auto-funded").addEventListener("click", () => {
+      autoMode = "funded";
       const val = parseFloat($("btn-auto-funded").dataset.val) || 0;
+      const effFrom = $("btn-auto-funded").dataset.effFrom;
       $("in-secured").value = val;
+      if (effFrom) $("in-sec-from").value = effFrom;
       document.querySelectorAll("[data-sec]").forEach((b) => b.classList.remove("active"));
       document.querySelectorAll(".btn-preset").forEach((b) => b.classList.toggle("active", b.dataset.preset === "custom"));
-      saveCustomState();
       compute();
+      saveCustomState();
     });
 
     $("btn-auto-eval").addEventListener("click", () => {
+      autoMode = "total";
       const val = parseFloat($("btn-auto-eval").dataset.val) || 0;
       $("in-sec-eval").value = val;
       $("in-secured").value = val;
       $("in-sec-from").value = "1";
       document.querySelectorAll("[data-seceval], [data-sec]").forEach((b) => b.classList.remove("active"));
       document.querySelectorAll(".btn-preset").forEach((b) => b.classList.toggle("active", b.dataset.preset === "custom"));
-      saveCustomState();
       compute();
+      saveCustomState();
     });
 
     document.querySelectorAll("input, select").forEach((el) => {
       const onEdit = () => {
+        if (el.id === "in-sec-eval" && autoMode === "total") autoMode = "none";
+        if (el.id === "in-secured") autoMode = "none";
+        if (el.id === "in-sec-from" && autoMode === "total") autoMode = "none";
         document.querySelectorAll(".btn-preset").forEach((b) => b.classList.toggle("active", b.dataset.preset === "custom"));
-        saveCustomState();
         compute();
+        saveCustomState();
       };
       el.addEventListener("input", onEdit);
       el.addEventListener("change", onEdit);
